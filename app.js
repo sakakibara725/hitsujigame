@@ -264,7 +264,7 @@ canvas.addEventListener('pointerdown',e=>{if(!e.isPrimary||(e.button!==0&&e.poin
 canvas.addEventListener('pointermove',e=>{if(drawing)aim(e);});for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{drawing=false;dragRect=null;target=null;$('clipper').hidden=true;});
 function reset(){hideShaveTutorial();resetFinishHint();$('guideHint').hidden=true;$('complete').hidden=true;cancelWoolTransition();resetPose();shockStart=null;shockSeen=false;finishPending=false;document.querySelector('.game').classList.remove('is-finishing');celebrationStart=null;document.querySelector('.game').inert=false;$('finish').disabled=false;hideResult();history=[];drawing=false;dragRect=null;target=null;particles=[];$('clipper').hidden=true;points.forEach(p=>{p.on=true;p.cut=0;});edited=false;update();$('hint').textContent='好きなかたちに残してね';setupBirds(performance.now());showShaveTutorial();}
 $('reset').onclick=reset;$('undo').onclick=()=>{if(!history.length)return;hideResult();const old=history.pop();points.forEach((p,i)=>{p.on=old[i];p.cut=0;});particles=[];update();};$('guide').onchange=()=>{autoDone=false;soundEffect('click');$('guideHint').hidden=true;updateSheepGuide();sceneDirty=true;syncGuidePicker();};$('assist').onclick=()=>{const id=$('guide').value;if(!id){$('guideHint').hidden=false;return;}hideShaveTutorial();hideResult();snapshot();points.forEach(p=>{p.on=keep(id,p);p.cut=0;});particles=[];edited=true;autoDone=true;update();};
-function revealResult(){playChime();drawing=false;$('clipper').hidden=true;document.body.dataset.screen='result';result=classify(points);$('resultName').textContent=result[1];const fortune=$('fortune');fortune.textContent=result[2];
+function revealResult(){drawing=false;$('clipper').hidden=true;document.body.dataset.screen='result';result=classify(points);$('resultName').textContent=result[1];const fortune=$('fortune');fortune.textContent=result[2];
  if(result[0]==='stripe'){
    const ending='一年になりそう。';
    if(result[2].endsWith(ending)){
@@ -310,6 +310,7 @@ function updateTitleIntro(now) {
 
 welcome.addEventListener('click', () => {
   if (document.body.dataset.intro !== 'opening') return;
+  unlockSound();soundEffect('page');
   handoffBegan = performance.now();
   document.body.dataset.intro = 'handoff';
 });
@@ -357,7 +358,7 @@ function tick(now){updateFinishHint(now);updateTitleIntro(now);updateWoolTransit
    fc.clearRect(0,0,600,450);render(fc,false,false,true,area);fc.restore();
    patch=null;sceneDirty=false;}
   ctx.clearRect(0,0,600,450);ctx.save();ctx.translate(pose.x,pose.y);ctx.translate(300,0);ctx.scale(pose.facing,1);ctx.translate(-300,0);drawContactShadow(ctx);if(shocked&&!reduced)ctx.translate(0,-Math.sin(Math.min(1,(now-shockStart)/500)*Math.PI)*9);if(!reduced&&!drawing){ctx.translate(300,375);ctx.scale(1+Math.sin(now/900)*.003,1+Math.sin(now/900)*.009);ctx.translate(-300,-375);}drawLegs(ctx,pose.step);ctx.drawImage(fleece,0,0,600,450);if($('guide').value)silhouette(ctx,$('guide').value);drawHead(ctx,{guideId:$('guide').value,tilt:shocked?-.06:pose.tilt,ear:pose.ear+(tickled&&!reduced?Math.sin((now-headReactStart)/80)*.3:0),happy:tickled&&!shocked,blink:idleBlink,shock:shocked,graze:pose.graze});if(shocked){ctx.fillStyle='#b8553e';ctx.font='bold 25px sans-serif';ctx.fillText('！',516,83);}ctx.restore();
-  updateBirds(now,dt);drawBirds(ctx,now);drawNibble(ctx,now);
+  updateBirds(now,dt);drawBirds(now);drawNibble(ctx,now);animalSounds(now);
   for(const p of particles){p.life+=dt;p.x+=p.vx*dt+Math.sin(now/450+p.spin)*dt*9;p.y+=p.vy*dt;p.vy+=16*dt;cParticle(p,now);}particles=particles.filter(p=>p.life<p.duration);
  }if(document.body.dataset.screen==='result'&&!document.hidden)drawResultIdle(now);requestAnimationFrame(tick);
 }
@@ -372,94 +373,185 @@ function cParticle(p,now){const remaining=Math.max(0,Math.min(1,(p.duration-p.li
 function updateHeadReaction(now){const x=300+154*pose.facing+pose.x,y=148+pose.y,near=drawing&&blade&&Math.hypot(blade.x-x,blade.y-y)<85;if(!near)headReactReady=true;else if(headReactReady&&now>=headReactCooldown){headReactStart=now;headReactCooldown=now+4000;headReactReady=false;soundEffect('tickle');}}
 // Small meadow visitors, independent of the fleece and its hit tests.
 const birds=[{homeX:43,homeY:365,color:'#bc5844',delay:7000},{homeX:555,homeY:352,color:'#a47836',delay:12500}].map((b,i)=>({...b,x:b.homeX,y:b.homeY,state:'ground',since:0,wait:b.delay,slot:205+i*100}));
+// Small, independent sprites can fly beyond the sheep canvas to the meadow edges.
+const birdStage=document.querySelector('.stage'),birdWrap=document.querySelector('.canvas-wrap');
+for(const b of birds){
+ const sprite=makeCanvas(64,64,2);
+ sprite.setAttribute('aria-hidden','true');
+ sprite.style.cssText='position:absolute;left:0;top:0;width:10.666667%;height:auto;pointer-events:none;will-change:transform';
+ birdWrap.appendChild(sprite);
+ b.sprite=sprite;
+}
+function edgeOfMeadow(side){
+ const half=300*birdStage.clientWidth/Math.max(1,birdWrap.clientWidth);
+ return 300+side*(half+40);
+}
 let firstPlay=true;
-function setupBirds(now){for(const b of birds){b.state=firstPlay?'perched':(Math.random()<.45?'perched':'ground');b.since=now;b.wait=25000+Math.random()*20000;const q=b.state==='perched'?perchSpot(b):{x:b.homeX,y:b.homeY};b.x=q.x;b.y=q.y;b.from=null;b.to=null;}firstPlay=false;}
+function setupBirds(now){
+ lastStep=-1;nextBite=0;
+ for(const [i,b] of birds.entries()){
+  b.state='away';b.since=now;b.wait=250+i*750;
+  b.arrival=firstPlay||Math.random()<.45?'landing':'return';
+  b.side=i?1:-1;
+  b.sprite.hidden=true;
+ }
+ firstPlay=false;
+}
+function arrivalPoint(b){
+ return {x:edgeOfMeadow(b.side),y:b.side<0?117:145};
+}
 const backContacts=new Map();
 function tuftTopAt(p,x){const cos=Math.cos(p.tilt),sin=Math.sin(p.tilt);let top=Infinity;for(const [ox,oy,rx,ry] of [[0,0,p.r,p.r*p.stretch],[-p.r*.48,-p.r*.23,p.r*.6,p.r*.51],[p.r*.4,p.r*.16,p.r*.59,p.r*.48]]){const cx=p.x+ox*cos-oy*sin,cy=p.y+ox*sin+oy*cos,dx=x-cx,A=cos*cos/(rx*rx)+sin*sin/(ry*ry),B=cos*sin*(1/(rx*rx)-1/(ry*ry)),C=sin*sin/(rx*rx)+cos*cos/(ry*ry),disc=C-(A*C-B*B)*dx*dx;if(disc>=0)top=Math.min(top,cy+(-B*dx-Math.sqrt(disc))/C-2.5);}return top;}
 function backSurface(x){const cached=backContacts.get(x);if(cached&&cached.revision===fleeceRevision)return cached.y;let contact=0;for(const dx of [-4,0,4]){let top=131;for(const p of points)if(p.on&&!(p.x>410&&p.y<139)&&Math.abs(p.x-x-dx)<p.r*1.5)top=Math.min(top,tuftTopAt(p,x+dx));contact=Math.max(contact,top);}backContacts.set(x,{revision:fleeceRevision,y:contact});return contact;}
 
 function perchSpot(b,now=performance.now()){let x=b.slot,y=backSurface(x),jump=0;if(!reduced&&!drawing){x=300+(x-300)*(1+Math.sin(now/900)*.003);y=375+(y-375)*(1+Math.sin(now/900)*.009);}if(shockStart!==null&&now-shockStart<1900&&!reduced)jump=Math.sin(Math.min(1,(now-shockStart)/500)*Math.PI)*9;return {x:300+(x-300)*pose.facing+pose.x,y:y+pose.y-jump-3};}
 
-function flyBird(b,state,to,now){soundEffect(state==='flee'?'flutter':'chirp');b.from={x:b.x,y:b.y};b.to=to;b.state=state;b.since=now;b.duration=state==='flee'?1200:3200;if(state==='flee')b.wait=20000+Math.random()*15000;}
+function flyBird(b,state,to,now){soundEffect('flutter');b.flapAt=now+580;if(state!=='flee')soundEffect('chirp');b.from={x:b.x,y:b.y};b.to=to;b.state=state;b.since=now;b.duration=state==='flee'?1450:2600;if(state==='flee')b.wait=20000+Math.random()*15000;}
 function updateBirds(now,dt){for(const b of birds){
- if(drawing&&blade&&b.state!=='flee'&&b.state!=='away'&&Math.hypot(blade.x-b.x,blade.y-b.y)<72){flyBird(b,'flee',{x:b.x<300?-65:665,y:-45},now);continue;}
+ if(drawing&&blade&&b.state!=='flee'&&b.state!=='away'&&Math.hypot(blade.x-b.x,blade.y-b.y)<72){b.side=b.x<300?-1:1;b.arrival='return';flyBird(b,'flee',arrivalPoint(b),now);continue;}
  if(b.state==='ground'){if(!b.since)b.since=now;if(!reduced&&now-b.since>b.wait)flyBird(b,'landing',perchSpot(b,now),now);}
- else if(b.state==='perched'){const q=perchSpot(b,now);b.x=q.x;b.y=q.y;if(!reduced&&now-b.since>b.wait)flyBird(b,'return',{x:b.homeX,y:b.homeY},now);}
- else if(b.state==='away'){if(now-b.since>b.wait)flyBird(b,'return',{x:b.homeX,y:b.homeY},now);}
- else{if(b.state==='landing')b.to=perchSpot(b,now);const t=Math.min(1,(now-b.since)/b.duration),u=t*t*(3-2*t);b.x=b.from.x+(b.to.x-b.from.x)*u;b.y=b.from.y+(b.to.y-b.from.y)*u-Math.sin(t*Math.PI)*45;
+ else if(b.state==='perched'){const q=perchSpot(b,now);
+ if(Math.abs(b.x-q.x)>45){flyBird(b,'landing',q,now);b.duration=600;continue;}
+ b.x=q.x;b.y=q.y;if(!reduced&&now-b.since>b.wait)flyBird(b,'return',{x:b.homeX,y:b.homeY},now);}
+ else if(b.state==='away'){
+   if(now-b.since>b.wait){
+    const start=arrivalPoint(b);b.x=start.x;b.y=start.y;
+    flyBird(b,b.arrival,b.arrival==='landing'?perchSpot(b,now):{x:b.homeX,y:b.homeY},now);
+   }
+  }
+ else{if(now>=b.flapAt&&now-b.since<b.duration-200){soundEffect('flutter');b.flapAt=now+610;}if(b.state==='landing'){
+ const dest=perchSpot(b,now);
+ if(Math.abs(dest.x-b.to.x)>45){b.from={x:b.x,y:b.y};b.since=now;b.duration=850;}
+ b.to=dest;
+ }const t=Math.min(1,(now-b.since)/b.duration),u=b.state==='flee'?t*(2-t):t*t*(3-2*t);b.x=b.from.x+(b.to.x-b.from.x)*u;b.y=b.from.y+(b.to.y-b.from.y)*u-Math.sin(t*Math.PI)*(b.state==='flee'?24:45);
  if(t===1){b.state=b.state==='flee'?'away':b.state==='landing'?'perched':'ground';b.since=now;b.wait=b.state==='away'?20000+Math.random()*15000:b.state==='perched'?22000+Math.random()*16000:25000+Math.random()*20000;}}
  }}
-function drawBirds(c,now){for(const b of birds){if(b.state==='away')continue;const flying=['landing','return','flee'].includes(b.state),phase=now+b.homeX*19,breath=reduced||flying?0:Math.sin(phase/650),look=!reduced&&!flying&&phase%7400>5400?Math.sin((phase%7400-5400)/2000*Math.PI)*.17:0,blink=!reduced&&!flying&&phase%4600>4430;c.save();c.translate(b.x,b.y);c.scale((flying?b.to.x>b.x:b.homeX<300)?1:-1,1);
+function drawBirds(now){for(const b of birds){
+ const sprite=b.sprite;
+ if(b.state==='away'){sprite.hidden=true;continue;}
+ sprite.hidden=false;
+ sprite.style.transform='translate('+((b.x-32)*100/64)+'%,'+((b.y-42)*100/64)+'%)';
+ const c=sprite.getContext('2d');c.clearRect(0,0,64,64);
+ const flying=['landing','return','flee'].includes(b.state),phase=now+b.homeX*19,breath=reduced||flying?0:Math.sin(phase/650),look=!reduced&&!flying&&phase%7400>5400?Math.sin((phase%7400-5400)/2000*Math.PI)*.17:0,blink=!reduced&&!flying&&phase%4600>4430;c.save();c.translate(32,42);c.scale((flying?b.to.x>b.x:b.homeX<300)?1:-1,1);
  // Feet stay planted while the body breathes and the head looks around.
  c.strokeStyle='#745d40';c.lineWidth=1.6;c.beginPath();c.moveTo(-3,-2);c.lineTo(-3,3);c.moveTo(3,-2);c.lineTo(3,3);c.stroke();c.save();c.translate(0,-2);c.scale(1+breath*.035,1-breath*.035);c.translate(0,2);ellipse(c,0,-10,12,9,b.color);c.save();c.translate(8,-17);c.rotate(look);ellipse(c,0,0,8,8,b.color);if(blink){c.strokeStyle='#293b32';c.lineWidth=1.5;c.beginPath();c.moveTo(0,-1);c.lineTo(4,-1);c.stroke();}else ellipse(c,2,-1,1.5,1.5,'#293b32');c.fillStyle='#e1af51';c.beginPath();c.moveTo(6,-1);c.lineTo(14,2);c.lineTo(6,4);c.fill();c.restore();c.save();c.translate(-8,-10);c.rotate(!reduced&&!flying?Math.sin(phase/450)*.10:0);c.fillStyle=b.color;c.beginPath();c.moveTo(0,0);c.lineTo(-11,-8);c.lineTo(-7,4);c.fill();c.restore();c.save();c.translate(-1,-11);const stretch=!reduced&&!flying&&phase%11000>9500?Math.sin((phase%11000-9500)/1500*Math.PI)*.35:0;c.rotate(flying?-.38+Math.sin(now/105)*.75:.48+stretch);ellipse(c,-3,flying?-7:0,5,flying?13:6+stretch*8,'#f3e6bd');c.restore();c.restore();c.restore();}}
 // Transform the mouth through exactly the same head/body pose as the drawing.
 function mouthPosition(now){const turn=(p,cx,cy,a)=>({x:cx+(p.x-cx)*Math.cos(a)-(p.y-cy)*Math.sin(a),y:cy+(p.x-cx)*Math.sin(a)+(p.y-cy)*Math.cos(a)});let q={x:452+(454-452)*1.38,y:176+(223-176)*1.30};q=turn(q,420,208,pose.tilt);q=turn(q,420,208,.72*pose.graze);q.x-=28*pose.graze;q.y+=110*pose.graze;if(!reduced&&!drawing){q.x=300+(q.x-300)*(1+Math.sin(now/900)*.003);q.y=375+(q.y-375)*(1+Math.sin(now/900)*.009);}return {x:300+(q.x-300)*pose.facing+pose.x,y:q.y+pose.y};}
+let lastStep=-1,nextBite=0;
+function animalSounds(now){
+ // Alternate hoof contacts halfway through each stride.
+ const step=pose.step>0?Math.floor(pose.step/Math.PI+.5):0;
+ if(step>0&&step!==lastStep)soundEffect(step%2?'hoof':'hoofSoft');
+ lastStep=step;
+ if(pose.graze<.85){nextBite=0;return;}
+ if(now>=nextBite){
+  soundEffect('munch');
+  nextBite=now+Math.PI*140;
+ }
+}
 function drawNibble(c,now){if(pose.graze<.85)return;const mouth=mouthPosition(now);c.save();c.translate(mouth.x,mouth.y+5);c.strokeStyle='#d49b23';c.lineWidth=2;c.beginPath();for(let i=-2;i<=2;i++){c.moveTo(i*3,8);c.lineTo(i*3.3+Math.sin(now/160+i)*1.5,-5);}c.stroke();c.restore();}
 
-// Original, locally synthesised sounds: no downloaded recordings or licence dependencies.
-var soundEnabled=false,audioCtx=null,buzz=null,buzzGain=null,nextMusic=0,musicStep=0;const soundLast={};
-function unlockSound(){try{if(!audioCtx){const Audio=globalThis.AudioContext||globalThis.webkitAudioContext;if(!Audio)throw Error('unsupported');audioCtx=new Audio();}audioCtx.resume().catch(()=>{});return true;}catch{soundEnabled=false;$('sound').textContent='音 非対応';return false;}}
-function tone(freq,time,duration=.5,volume=.022,type='sine'){if(!audioCtx||!soundEnabled)return;const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type=type;o.frequency.setValueAtTime(freq,time);g.gain.setValueAtTime(0,time);g.gain.linearRampToValueAtTime(volume,time+.025);g.gain.exponentialRampToValueAtTime(.0001,time+duration);o.connect(g);g.connect(audioCtx.destination);o.start(time);o.stop(time+duration+.03);}
-function playChime(){if(!soundEnabled||!audioCtx)return;[523.25,659.25,783.99,1046.5].forEach((f,i)=>tone(f,audioCtx.currentTime+i*.13,.75,.028));}
-// Slow flute phrases over sustained, shō-inspired reed clusters.
-const musicPhrases = [
-  {reeds:[293.66,440,493.88,587.33], flute:[[0,587.33,1.1],[1.35,659.25,.64],[2.25,739.99,1.25]]},
-  {reeds:[329.63,440,587.33,659.25], flute:[[.2,880,1.05],[1.5,739.99,.65],[2.4,659.25,1.4]]},
-  {reeds:[293.66,369.99,440,587.33], flute:[[0,493.88,.95],[1.2,587.33,1.35],[2.85,739.99,.8]]},
-  {reeds:[293.66,440,493.88,587.33], flute:[[.2,659.25,.85],[1.4,587.33,2.1]]}
-];
-function windVoice(freq, time, duration, volume, flute) {
-  const voice = audioCtx.createOscillator();
-  const envelope = audioCtx.createGain();
-  voice.type = flute ? 'sine' : 'triangle';
-  voice.frequency.value = freq;
-  voice.detune.setValueAtTime(flute ? -65 : -4, time);
-  voice.detune.linearRampToValueAtTime(0, time + .22);
-  voice.detune.setValueAtTime(0, time + duration * .66);
-  voice.detune.linearRampToValueAtTime(flute ? -27 : 3, time + duration);
-  envelope.gain.setValueAtTime(0, time);
-  envelope.gain.linearRampToValueAtTime(volume, time + (flute ? .15 : .62));
-  envelope.gain.linearRampToValueAtTime(volume * .8, time + duration * .72);
-  envelope.gain.linearRampToValueAtTime(0, time + duration);
-  voice.connect(envelope);
-  envelope.connect(musicGain);
-  voice.start(time);
-  voice.stop(time + duration);
-}
-let musicGain = null;
-function updateSound() {
-  if (!audioCtx) return;
-  const active = soundEnabled && !document.hidden;
-  const audible = active && drawing && document.body.dataset.screen === 'play';
-  if (audible && !buzz) {
-    buzz = audioCtx.createOscillator();
-    buzzGain = audioCtx.createGain();
-    buzz.type = 'triangle';
-    buzz.frequency.value = 92;
-    buzzGain.gain.value = 0;
-    buzz.connect(buzzGain);
-    buzzGain.connect(audioCtx.destination);
-    buzz.start();
+// Original music rendered offline, plus short synthesised effects.
+let soundEnabled=true,audioCtx=null,buzzGain=null,noiseBuffer=null;
+const soundLast={},music=new Audio('hatsuharu.mp3');
+music.loop=true;
+music.preload='auto';
+function unlockSound(){
+ if(!soundEnabled||document.hidden)return;
+ if(music.paused)music.play().catch(()=>{});
+ try{
+  if(!audioCtx){
+   const Engine=globalThis.AudioContext||globalThis.webkitAudioContext;
+   if(!Engine)return;
+   audioCtx=new Engine();
+   noiseBuffer=audioCtx.createBuffer(1,Math.ceil(audioCtx.sampleRate*.25),audioCtx.sampleRate);
+   const data=noiseBuffer.getChannelData(0);
+   for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
   }
-  const time = audioCtx.currentTime;
-  if (buzzGain && buzzGain.audible!==audible){buzzGain.audible=audible;buzzGain.gain.setTargetAtTime(audible ? .011 : 0, time, .05);}
-  if (!active || audioCtx.state !== 'running' || time < nextMusic) return;
-  if (!musicGain) {
-    musicGain = audioCtx.createGain();
-    musicGain.connect(audioCtx.destination);
-  }
-  const phrase = musicPhrases[musicStep++ % musicPhrases.length];
-  nextMusic = time + 4.15;
-  phrase.reeds.forEach((freq, i) => windVoice(freq, time + i * .055, 4.15, .008, false));
-  phrase.flute.forEach(([offset, freq, duration]) => {
-    windVoice(freq, time + offset, duration, .031, true);
-    windVoice(freq * 2, time + offset, duration, .007, true);
-  });
+  if(audioCtx.state!=='running')audioCtx.resume().catch(()=>{});
+ }catch{audioCtx=null;}
 }
-function soundEffect(kind){if(!soundEnabled||!audioCtx||document.hidden)return;const now=performance.now(),cooldown={cut:180,chirp:1600,flutter:1000,click:70,tickle:2500,bare:1500}[kind]||100;if(now-(soundLast[kind]??-Infinity)<cooldown)return;soundLast[kind]=now;const t=audioCtx.currentTime;switch(kind){case'cut':tone(850+Math.random()*250,t,.065,.007,'triangle');break;case'click':tone(660,t,.09,.018);tone(880,t+.04,.1,.01);break;case'flutter':for(let i=0;i<3;i++)tone(240+i*65,t+i*.07,.075,.009,'triangle');tone(1800,t+.17,.09,.008);break;case'chirp':tone(1900,t,.07,.009);tone(2500,t+.09,.09,.007);break;case'tickle':tone(740,t,.12,.016);tone(988,t+.1,.18,.012);break;case'bare':[392,523.25,783.99].forEach((f,i)=>tone(f,t+i*.08,.22,.02));break;}}
-for(const id of ['start','finish','reset','undo','again','book','close','assist','home','save','share','guidePicker','guideClose','completeResult','completeAgain'])$(id).addEventListener('click',()=>soundEffect('click'));
-
-$('sound').onclick=()=>{soundEnabled=!soundEnabled;if(soundEnabled)unlockSound();$('sound').textContent=soundEnabled?'音 ON':'音 OFF';$('sound').setAttribute('aria-pressed',String(soundEnabled));if(!soundEnabled&&audioCtx)audioCtx.suspend().catch(()=>{});};
-document.addEventListener?.('visibilitychange',()=>{if(document.hidden&&audioCtx)audioCtx.suspend().catch(()=>{});else if(soundEnabled&&audioCtx)audioCtx.resume().catch(()=>{});});
-
+function rustle(t,length,freq,level){
+ const src=audioCtx.createBufferSource(),filter=audioCtx.createBiquadFilter(),vol=audioCtx.createGain();
+ src.buffer=noiseBuffer;filter.type='bandpass';filter.Q.value=.85;
+ filter.frequency.setValueAtTime(freq,t);filter.frequency.exponentialRampToValueAtTime(freq*.4,t+length);
+ vol.gain.setValueAtTime(0,t);vol.gain.linearRampToValueAtTime(level,t+length*.24);
+ vol.gain.exponentialRampToValueAtTime(.0001,t+length);
+ src.connect(filter);filter.connect(vol);vol.connect(audioCtx.destination);
+ src.start(t);src.stop(t+length);
+}
+function tone(freq,t,duration,level,type='sine'){
+ const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+ o.type=type;o.frequency.value=freq;
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(level,t+.006);
+ g.gain.exponentialRampToValueAtTime(.0001,t+duration);
+ o.connect(g);g.connect(audioCtx.destination);o.start(t);o.stop(t+duration+.01);
+}
+function playChime(){soundEffect('page');}
+function updateSound(){
+ if(!audioCtx)return;
+ const active=soundEnabled&&!document.hidden&&drawing&&document.body.dataset.screen==='play';
+ if(active&&!buzzGain){
+  buzzGain=audioCtx.createGain();buzzGain.gain.value=0;buzzGain.connect(audioCtx.destination);
+  for(const hz of [142,286]){
+   const motor=audioCtx.createOscillator();motor.type='triangle';motor.frequency.value=hz;
+   motor.connect(buzzGain);motor.start();
+  }
+ }
+ if(buzzGain&&buzzGain.audible!==active){
+  buzzGain.audible=active;
+  buzzGain.gain.setTargetAtTime(active ? .034 : 0,audioCtx.currentTime,.022);
+ }
+}
+function soundEffect(kind){
+ if(!soundEnabled||!audioCtx||document.hidden)return;
+ const now=performance.now(),cooldown={cut:110,chirp:1600,flutter:380,click:65,tickle:2500,bare:1500}[kind]||100;
+ if(now-(soundLast[kind]??-Infinity)<cooldown)return;
+ soundLast[kind]=now;
+ const t=audioCtx.currentTime;
+ switch(kind){
+  case 'finish':{
+   // One quick rising run with a longer ringing final note.
+   [587.33,739.99,880,1174.66,1479.98,1760].forEach((f,i)=>{
+    const at=t+[0,.075,.15,.225,.30,.405][i];
+    tone(f,at,i===5 ? .86:.24,i===5 ? .145:.115);
+    tone(f*2.005,at,i===5 ? .52:.14,.032);
+   });
+   break;
+  }
+  case 'page':tone(880,t,.26,.096);tone(1320,t,.16,.035);break;
+  case 'hoof':case 'hoofSoft':{
+   const low=kind==='hoofSoft';
+   tone(low?186:224,t,.095,.11,'triangle');
+   tone(low?364:435,t+.014,.063,.046);
+   rustle(t,.076,1050,.11);break;
+  }
+  case 'munch':
+   rustle(t,.125,3600,.24);rustle(t+.085,.15,1870,.20);
+   tone(285,t+.078,.074,.052,'triangle');break;
+  case 'cut':rustle(t,.095,3400,.25);tone(490+Math.random()*95,t,.07,.06,'triangle');break;
+  case 'click':tone(740,t,.115,.09);tone(988,t+.045,.16,.065);break;
+  case 'flutter':rustle(t,.16,1280,.32);rustle(t+.175,.12,1620,.21);break;
+  case 'chirp':tone(1900,t,.09,.046);tone(2460,t+.095,.12,.033);break;
+  case 'tickle':tone(740,t,.12,.075);tone(988,t+.1,.18,.068);break;
+  case 'bare':[440,587.33,880].forEach((f,i)=>tone(f,t+i*.08,.22,.075));break;
+ }
+}
+for(const id of ['start','finish','reset','undo','again','book','close','assist','home','save','share','guidePicker','guideClose','completeResult','completeAgain']){
+ $(id).addEventListener('click',()=>soundEffect(id==='finish'?'finish':['start','again','home','completeAgain','completeResult'].includes(id)?'page':'click'));
+}
+function pauseSound(){
+ music.pause();updateSound();
+ if(audioCtx)audioCtx.suspend().catch(()=>{});
+}
+$('sound').onclick=()=>{
+ soundEnabled=!soundEnabled;
+ $('sound').textContent=soundEnabled?'音 ON':'音 OFF';
+ $('sound').setAttribute('aria-pressed',String(soundEnabled));
+ if(soundEnabled){unlockSound();soundEffect('click');}else pauseSound();
+};
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)pauseSound();
+ else if(soundEnabled&&document.body.dataset.intro!=='opening')unlockSound();
+});
 requestAnimationFrame(tick);
