@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="50 -25 500 500">
+ <defs>
+  <radialGradient id="light">
+   <stop offset=".5" stop-color="#efcd59"/>
+   <stop offset="1" stop-color="#efcd59" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="sun" x2="0" y2="1">
+   <stop stop-color="#cd4039"/>
+   <stop offset="1" stop-color="#e66946"/>
+  </linearGradient>
+  <path id="ray" d="M-10 -202 L-16 -244 Q0 -248 16 -244 L10 -202Z"/>
+  <style>@keyframes spin{to{transform:rotate(360deg)}} @media(prefers-reduced-motion:no-preference){.rays{animation:spin 52s linear infinite}}</style>
+  <g id="quarter"><use href="#ray" transform="rotate(0)"/><use href="#ray" transform="rotate(15)"/><use href="#ray" transform="rotate(30)"/><use href="#ray" transform="rotate(45)"/><use href="#ray" transform="rotate(60)"/><use href="#ray" transform="rotate(75)"/></g></defs>
+ <g transform="translate(300 225)">
+  <circle r="225" fill="url(#light)" opacity=".48"/>
+  <g class="rays" fill="#e8c454">
+   <use href="#quarter"/><use href="#quarter" transform="rotate(90)"/>
+   <use href="#quarter" transform="rotate(180)"/><use href="#quarter" transform="rotate(270)"/>
+  </g>
+  <circle r="201" fill="url(#sun)" stroke="#fff1bc" stroke-width="5"/>
+ </g>
+</svg>

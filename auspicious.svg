@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600">
+  <style>
+    .bloom { animation: sway 4.8s ease-in-out infinite; }
+    .bloom.alt { animation-delay: -2.4s; animation-duration: 5.6s; }
+    @keyframes sway {
+      0%, 100% { transform: translateY(0) rotate(-5deg); }
+      50% { transform: translateY(-6px) rotate(6deg); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .bloom { animation: none; }
+    }
+  </style>
+  <defs>
+    <pattern id="checks" width="64" height="64" patternUnits="userSpaceOnUse">
+      <path d="M0 0h32v32H0zm32 32h32v32H32z" fill="#fff7e8" opacity=".45"/>
+    </pattern>
+    <g id="fan">
+      <path d="M-174-104a203 203 0 0 1 348 0l-114 68a70 70 0 0 0-120 0z" fill="currentColor"/>
+      <path d="M-174-104a203 203 0 0 1 348 0l-114 68a70 70 0 0 0-120 0z" fill="url(#checks)" stroke="#ad8133" stroke-width="1.5"/>
+      <path d="M-128-155L-44-54M128-155L44-54M0-203V-70" fill="none" stroke="#ad8133" stroke-width="1.5"/>
+    </g>
+    <path id="petal" d="M0 5C-7 2-14-10-11-18C-8-28 7-30 12-20C17-11 8 2 0 5Z"/>
+    <g id="plum" fill="currentColor">
+      <use href="#petal"/>
+      <use href="#petal" transform="rotate(72)"/>
+      <use href="#petal" transform="rotate(144)"/>
+      <use href="#petal" transform="rotate(216)"/>
+      <use href="#petal" transform="rotate(288)"/>
+      <path d="M0 0Q-2-6-8-9M0 0Q-2-7 0-12M0 0Q4-6 8-9M0 0Q6-1 11 2M0 0Q5 5 5 10M0 0Q-3 6-8 10M0 0Q-6 1-11-2"
+            fill="none" stroke="#251a15" stroke-width="1.35" stroke-linecap="round"/>
+      <path d="M-8-9h.1M0-12h.1M8-9h.1M11 2h.1M5 10h.1M-8 10h.1M-11-2h.1"
+            fill="none" stroke="#251a15" stroke-width="2.7" stroke-linecap="round"/>
+    </g>
+    <g id="kasumi" fill="none" stroke="currentColor" stroke-linecap="round">
+      <path d="M8 8H110C124 8 124 21 110 21H68C58 21 58 34 68 34H165" stroke-width="8"/>
+      <path d="M24 21H49M85 47H137M146 8H176" stroke-width="3.5"/>
+    </g>
+    <path id="spark" d="M0-8Q1-1 8 0Q1 1 0 8Q-1 1-8 0Q-1-1 0-8Z"/>
+  </defs>
+  <g fill="none" stroke="#ffdc9a">
+    <rect x="158" y="78" width="884" height="424" rx="17" stroke-width="2"/>
+    <rect x="164" y="84" width="872" height="412" rx="13" stroke-width="1" opacity=".75"/>
+  </g>
+  <g color="#ffd98b">
+    <use href="#kasumi" transform="translate(1010 110) scale(-.83 .83)"/>
+    <use href="#kasumi" transform="translate(190 431) scale(.83)"/>
+  </g>
+  <g transform="translate(255 319) rotate(-12) scale(1.27)">
+    <use href="#fan" color="#fae8a2"/>
+    <g transform="translate(-58 -132) scale(1.87)">
+      <g class="bloom"><use href="#plum" color="#b7322c"/></g>
+    </g>
+    <g transform="translate(36 -145) scale(1.3)">
+      <g class="bloom alt"><use href="#plum" color="#ed9960"/></g>
+    </g>
+  </g>
+  <g transform="translate(945 527) rotate(12) scale(1.27)">
+    <use href="#fan" color="#e8c454"/>
+    <g transform="translate(78 -126) scale(1.58)">
+      <g class="bloom alt"><use href="#plum" color="#b7322c"/></g>
+    </g>
+    <g transform="translate(-66 -135) scale(1.26)">
+      <g class="bloom"><use href="#plum" color="#fff9e5"/></g>
+    </g>
+    <g transform="translate(5 -151) scale(1.08)">
+      <g class="bloom alt"><use href="#plum" color="#ed9960"/></g>
+    </g>
+  </g>
+  <g fill="#ffe7a6">
+    <use href="#spark" transform="translate(92 105) scale(.64)"/>
+    <use href="#spark" transform="translate(118 122) scale(.34)"/>
+    <use href="#spark" transform="translate(366 133) scale(.78)"/>
+    <use href="#spark" transform="translate(410 105) scale(.27)"/>
+    <use href="#spark" transform="translate(812 119) scale(.47)"/>
+    <use href="#spark" transform="translate(1072 186) scale(.56)"/>
+    <use href="#spark" transform="translate(949 232) scale(.82)"/>
+    <use href="#spark" transform="translate(982 248) scale(.29)"/>
+    <use href="#spark" transform="translate(1147 270) scale(.39)"/>
+    <use href="#spark" transform="translate(133 322) scale(.72)"/>
+    <use href="#spark" transform="translate(238 342) scale(.42)"/>
+    <use href="#spark" transform="translate(282 379) scale(.68)"/>
+    <use href="#spark" transform="translate(357 452) scale(.32)"/>
+    <use href="#spark" transform="translate(875 484) scale(.54)"/>
+    <use href="#spark" transform="translate(1001 529) scale(.39)"/>
+    <use href="#spark" transform="translate(171 513) scale(.26)"/>
+    <g opacity=".65">
+      <circle cx="72" cy="152" r="2"/><circle cx="347" cy="149" r="2.6"/>
+      <circle cx="858" cy="107" r="2"/><circle cx="966" cy="218" r="2.2"/>
+      <circle cx="266" cy="382" r="2"/><circle cx="308" cy="352" r="2.6"/>
+      <circle cx="894" cy="504" r="2"/><circle cx="1137" cy="477" r="2.5"/>
+    </g>
+  </g>
+</svg>
